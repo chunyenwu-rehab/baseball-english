@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>棒球英文小聯盟 ⚾ Baseball English</title>
+<style>
+  :root{
+    --grass:#4CAF50; --grass-dark:#3d8b40; --dirt:#d9a066; --dirt-dark:#c68b4e;
+    --sky:#7ec8e3; --navy:#0d3b66; --gold:#ffd23f; --red:#ee4266;
+    --card:#ffffff; --ink:#213547;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%;}
+  body{
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+    background:linear-gradient(#8fd3f4 0%, #7ec8e3 40%, #a8e063 100%);
+    color:var(--ink); overflow:hidden; user-select:none;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #app{
+    width:100%; max-width:520px; height:100dvh; max-height:920px;
+    position:relative; display:flex; flex-direction:column; padding:10px; gap:8px;
+  }
+
+  /* ---------- Scoreboard ---------- */
+  #scoreboard{
+    background:var(--navy); color:#fff; border-radius:16px; padding:8px 14px;
+    display:flex; align-items:center; justify-content:space-between;
+    box-shadow:0 4px 0 #08243f; font-weight:700; position:relative;
+  }
+  .score-item{display:flex; flex-direction:column; align-items:center; line-height:1.1;}
+  .score-item .label{font-size:10px; opacity:.8; letter-spacing:1px;}
+  .score-item .value{font-size:24px; color:var(--gold);}
+  /* 迷你壘包 */
+  #miniWrap{display:flex; flex-direction:column; align-items:center; gap:3px;}
+  #miniWrap .label{font-size:10px; opacity:.8;}
+  #miniBases{position:relative; width:34px; height:34px; transform:rotate(45deg);}
+  .mb{position:absolute; width:12px; height:12px; background:#3a5a7a; border-radius:2px; transition:.2s;}
+  .mb.on{background:var(--gold); box-shadow:0 0 8px var(--gold);}
+  /* 容器 rotate(45deg) 後：右=一壘、上=二壘、左=三壘、下=本壘(空) */
+  .mb1{top:0; right:0;} .mb2{top:0; left:0;} .mb3{bottom:0; left:0;}
+  #streakBadge{position:absolute; top:-8px; right:10px; font-size:12px; background:var(--red);
+    padding:2px 8px; border-radius:20px; display:none; box-shadow:0 2px 6px rgba(0,0,0,.3);}
+
+  /* ---------- 第一人稱球場 ---------- */
+  #scene{
+    position:relative; height:190px; flex:0 0 auto; border-radius:16px; overflow:hidden;
+    background:linear-gradient(#8fd3f4 0%, #bfe8f5 42%, #7cc576 42%, #4CAF50 100%);
+    box-shadow:inset 0 0 0 4px rgba(255,255,255,.22);
+  }
+  .infield{position:absolute; left:0; bottom:0; width:100%; height:64%;
+    background:linear-gradient(var(--dirt),var(--dirt-dark));
+    clip-path:polygon(41% 0, 59% 0, 100% 100%, 0 100%); opacity:.92;}
+  .baseline{position:absolute; bottom:0; width:52%; height:100%;
+    background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0)); }
+  .baseline.l{left:0; clip-path:polygon(41% 0, 43% 0, 6% 100%, 0 100%);}
+  .baseline.r{right:0; clip-path:polygon(57% 0, 59% 0, 100% 100%, 94% 100%);}
+  .mound{position:absolute; left:50%; top:38%; width:52px; height:15px; transform:translateX(-50%);
+    background:radial-gradient(circle,#e6b877,#c68b4e); border-radius:50%;}
+
+  /* 遠處投手 */
+  .player{position:absolute; width:28px; height:42px; z-index:3;}
+  .player .cap{position:absolute; left:50%; top:0; width:15px; height:7px; background:#e63946;
+    border-radius:8px 8px 0 0; transform:translateX(-50%); z-index:2;}
+  .player .head{position:absolute; left:50%; top:4px; width:12px; height:12px; background:#ffd7a8;
+    border-radius:50%; transform:translateX(-50%);}
+  .player .torso{position:absolute; left:50%; top:14px; width:13px; height:16px; border-radius:6px;
+    transform:translateX(-50%);}
+  .player .leg{position:absolute; top:28px; width:5px; height:12px; border-radius:3px; background:#2b2b40;}
+  .player .leg.lp{left:6px;} .player .leg.rp{right:6px;}
+  #pitcher{left:50%; top:24%; transform:translateX(-50%) scale(.9); transform-origin:bottom center;}
+  #pitcher .torso{background:#e63946;}
+  #pitcher .arm{position:absolute; left:50%; top:16px; width:6px; height:15px; background:#ffd7a8;
+    border-radius:3px; transform-origin:top center; transform:translateX(-50%) rotate(150deg);}
+  #pitcher.throw .arm{animation:pitcherThrow .5s ease-in;}
+  @keyframes pitcherThrow{
+    0%{transform:translateX(-50%) rotate(150deg)} 35%{transform:translateX(-50%) rotate(205deg)}
+    70%{transform:translateX(-50%) rotate(-25deg)} 100%{transform:translateX(-50%) rotate(15deg)} }
+
+  /* 飛來的球：放在全畫面球層，不被裁切，能飛進好球帶 */
+  #ballLayer{position:absolute; inset:0; pointer-events:none; z-index:12; overflow:hidden;}
+  #ball{position:absolute; left:50%; top:28%; font-size:30px; opacity:0;
+    transform:translate(-50%,-50%) scale(.25); filter:drop-shadow(0 3px 3px rgba(0,0,0,.3));}
+  #ball.wait{animation:ballPulse .55s ease-in-out infinite;}
+  @keyframes ballPulse{0%,100%{filter:drop-shadow(0 0 1px rgba(255,220,0,.2))}
+    50%{filter:drop-shadow(0 0 12px rgba(255,220,0,.95))}}
+  /* 命中衝擊環＋星芒 */
+  #impact{position:absolute; left:50%; top:50%; width:18px; height:18px; opacity:0; z-index:11;
+    transform:translate(-50%,-50%);}
+  #impact.go{animation:impactGo .5s ease-out;}
+  @keyframes impactGo{
+    0%{opacity:1; box-shadow:0 0 0 0 rgba(255,210,63,.95), 0 0 0 0 rgba(238,66,102,.7);}
+    100%{opacity:0; box-shadow:0 0 0 55px rgba(255,210,63,0), 0 0 0 85px rgba(238,66,102,0);}}
+  #impact .star{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:46px; opacity:0;}
+  #impact.go .star{animation:starPop .5s ease-out;}
+  @keyframes starPop{0%{transform:translate(-50%,-50%) scale(.2);opacity:1}
+    100%{transform:translate(-50%,-50%) scale(1.7);opacity:0}}
+
+  /* 你的球棒（前景） */
+  #batFP{position:absolute; left:50%; bottom:-14px; width:104px; height:15px; border-radius:9px;
+    background:linear-gradient(90deg,#7a4a18,#caa054); transform-origin:14px 50%;
+    transform:translateX(-24%) rotate(-52deg); z-index:5; box-shadow:0 2px 4px rgba(0,0,0,.35);}
+  #batFP::after{content:""; position:absolute; left:0; top:1px; width:16px; height:13px;
+    border-radius:6px; background:#5a370f;}  /* 握把 */
+  #batFP.swing{animation:batSwing .42s cubic-bezier(.4,0,.3,1);}
+  @keyframes batSwing{
+    0%{transform:translateX(-24%) rotate(-52deg)}
+    45%{transform:translateX(-24%) rotate(58deg)}
+    100%{transform:translateX(-24%) rotate(-52deg)} }
+
+  #fieldMsg{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:44px; font-weight:800; color:#fff; text-shadow:0 3px 0 rgba(0,0,0,.28);
+    pointer-events:none; opacity:0; z-index:7;}
+  @keyframes pop{0%{transform:scale(.4);opacity:0} 40%{transform:scale(1.15);opacity:1} 100%{transform:scale(1);opacity:0}}
+  #fieldMsg.show{animation:pop 1.1s ease forwards;}
+
+  /* ---------- 題目提示 ---------- */
+  #prompt{
+    background:var(--card); border-radius:16px; padding:10px 14px; flex:0 0 auto;
+    box-shadow:0 5px 0 rgba(0,0,0,.1); display:flex; flex-direction:column; align-items:center; gap:4px;
+  }
+  #qHint{font-size:14px; color:#6b7d8c; font-weight:700; text-align:center;}
+  #qStage{width:100%; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:4px; min-height:88px;}
+  .bigEmoji{font-size:64px; line-height:1;}
+  .bigWord{font-size:34px; font-weight:800; color:var(--navy); display:flex; align-items:center; gap:10px; cursor:pointer;}
+  .tapHint{font-size:14px; font-weight:700; color:#2a86b8; cursor:pointer; display:inline-flex; align-items:center; gap:4px;}
+  .speaker{font-size:22px; background:var(--sky); border-radius:50%; width:40px; height:40px;
+    display:inline-flex; align-items:center; justify-content:center; box-shadow:0 3px 0 #5aa9c4;}
+  .sentence{font-size:23px; font-weight:800; color:var(--navy); text-align:center; line-height:1.3; cursor:pointer;}
+  .sentence .blank{color:var(--red); border-bottom:4px dotted var(--red); padding:0 16px; margin:0 2px;}
+  @keyframes deliverIn{0%{transform:scale(.55);opacity:0} 65%{transform:scale(1.06)} 100%{transform:scale(1);opacity:1}}
+  .deliver{animation:deliverIn .34s cubic-bezier(.5,1.5,.5,1);}
+
+  /* ---------- 好球帶（答題區） ---------- */
+  #zone{
+    background:#eef4fb; border-radius:16px; padding:10px; flex:1 1 auto; min-height:0; position:relative;
+    display:flex; flex-direction:column; gap:6px; box-shadow:0 5px 0 rgba(0,0,0,.1);
+    border:4px solid var(--navy);
+  }
+  /* 揮棒橫掃過好球帶（與球相接） */
+  #zoneBat{position:absolute; left:50%; bottom:6px; width:150px; height:17px; border-radius:10px;
+    background:linear-gradient(90deg,#6f420f,#caa054); transform-origin:22px 50%; opacity:0; z-index:8;
+    box-shadow:0 2px 5px rgba(0,0,0,.45); transform:translateX(-14%) rotate(-72deg);}
+  #zoneBat::after{content:""; position:absolute; left:2px; top:2px; width:18px; height:13px;
+    border-radius:6px; background:#4d2f0a;}
+  #zoneBat.swing{animation:zoneBatSwing .3s ease-out;}
+  @keyframes zoneBatSwing{
+    0%{opacity:1; transform:translateX(-14%) rotate(-72deg)}
+    55%{opacity:1; transform:translateX(-14%) rotate(60deg)}
+    100%{opacity:0; transform:translateX(-14%) rotate(60deg)}}
+  #zoneHint{font-size:12px; font-weight:800; color:var(--navy); text-align:center; letter-spacing:2px; opacity:.85;}
+  #options{
+    flex:1 1 auto; display:grid; grid-template-columns:1fr 1fr; gap:8px;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 33%, rgba(13,59,102,.12) 33% calc(33% + 2px)),
+      repeating-linear-gradient(90deg, transparent 0 33%, rgba(13,59,102,.12) 33% calc(33% + 2px));
+    border-radius:10px; padding:4px;
+  }
+  .opt{
+    background:#fff; border:3px solid #c9dcf0; border-radius:12px;
+    font-size:24px; font-weight:800; color:var(--navy); cursor:pointer; text-align:center;
+    display:flex; align-items:center; justify-content:center; transition:transform .08s; min-height:52px;
+  }
+  .opt:active{transform:scale(.94);}
+  .opt.correct{background:#c8f7c5; border-color:#4CAF50;}
+  .opt.wrong{background:#ffd6d6; border-color:var(--red); opacity:.7;}
+  .opt.emoji{font-size:46px;}
+  /* 命中面板：紅中金光 */
+  .opt.hit{animation:panelHit .55s ease-out; z-index:9;}
+  @keyframes panelHit{
+    0%{transform:scale(1); box-shadow:0 0 0 0 var(--gold);}
+    25%{transform:scale(1.13); box-shadow:0 0 24px 7px var(--gold), inset 0 0 20px rgba(238,66,102,.55);}
+    100%{transform:scale(1); box-shadow:0 0 0 0 rgba(255,210,63,0);}}
+
+  /* spelling */
+  #spellSlots{display:flex; gap:6px; justify-content:center; flex-wrap:wrap;}
+  .slot{width:42px; height:50px; border:3px dashed #bcd; border-radius:10px; display:flex; align-items:center;
+    justify-content:center; font-size:26px; font-weight:800; color:var(--navy); background:#f7fbff;}
+  .slot.filled{border-style:solid; border-color:var(--grass); background:#eafbe7;}
+  #letterTray{display:flex; gap:6px; justify-content:center; flex-wrap:wrap;}
+  .letter{width:44px; height:50px; border-radius:10px; background:var(--gold); color:var(--navy);
+    font-size:24px; font-weight:800; display:flex; align-items:center; justify-content:center; cursor:pointer;
+    box-shadow:0 3px 0 #e6b800;}
+  .letter:active{transform:translateY(2px); box-shadow:0 1px 0 #e6b800;}
+  .letter.used{opacity:.25; pointer-events:none;}
+
+  /* ---------- 按鈕 / 疊層 ---------- */
+  .btn{background:var(--red); color:#fff; border:none; border-radius:30px; padding:14px 22px;
+    font-size:20px; font-weight:800; cursor:pointer; box-shadow:0 4px 0 #c02a4c; font-family:inherit;}
+  .btn:active{transform:translateY(2px); box-shadow:0 2px 0 #c02a4c;}
+  .btn.green{background:var(--grass); box-shadow:0 4px 0 var(--grass-dark);}
+  #overlay{position:absolute; inset:0; background:linear-gradient(#0d3b66f2,#0a2f52f2); color:#fff;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; text-align:center;
+    padding:22px; border-radius:16px; z-index:20;}
+  #overlay h1{font-size:38px; margin:0; color:var(--gold); text-shadow:0 3px 0 rgba(0,0,0,.3);}
+  #overlay p{font-size:16px; margin:0; line-height:1.6; max-width:360px;}
+  .levels{display:flex; flex-direction:column; gap:12px; width:100%; max-width:300px;}
+  .lvBtn{display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
+    background:#ffffff18; border:2px solid #ffffff44; color:#fff; border-radius:16px; padding:14px 18px;
+    font-size:20px; font-weight:800; cursor:pointer; font-family:inherit;}
+  .lvBtn:active{transform:translateY(2px);}
+  .lvBtn .d{font-size:12px; font-weight:600; opacity:.8;}
+  .lvBtn.easy{border-color:#7CFC9A;} .lvBtn.normal{border-color:var(--gold);} .lvBtn.hard{border-color:#ff8fa3;}
+  #overlay h2{font-size:20px; margin:2px 0; color:#fff;}
+  .themeGrid{display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; max-width:320px;}
+  .themeBtn{display:flex; flex-direction:column; align-items:center; gap:2px; background:#ffffff18;
+    border:2px solid #ffffff44; color:#fff; border-radius:16px; padding:12px 8px; cursor:pointer; font-family:inherit;}
+  .themeBtn:active{transform:translateY(2px);}
+  .themeBtn .em{font-size:30px;} .themeBtn .lb{font-size:17px; font-weight:800;} .themeBtn .n{font-size:11px; opacity:.75;}
+  .themeBtn.all{grid-column:1 / -1; flex-direction:row; justify-content:center; gap:10px; border-color:var(--gold);}
+  .backLink{font-size:14px; color:#bcd; cursor:pointer; text-decoration:underline;}
+  .hidden{display:none !important;}
+  .toast{position:absolute; top:46%; left:50%; transform:translate(-50%,-50%) scale(.5);
+    background:#fffbe6; color:var(--navy); padding:12px 20px; border-radius:14px; font-size:16px; font-weight:800;
+    box-shadow:0 6px 20px rgba(0,0,0,.3); opacity:0; transition:all .3s; z-index:15; text-align:center; pointer-events:none;}
+  .toast.show{opacity:1; transform:translate(-50%,-50%) scale(1);}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Scoreboard -->
+  <div id="scoreboard">
+    <div class="score-item"><span class="label">得分 RUNS</span><span class="value" id="runs">0</span></div>
+    <div class="score-item"><span class="label">安打 HITS</span><span class="value" id="hits">0</span></div>
+    <div id="miniWrap"><span class="label">壘上</span>
+      <div id="miniBases"><span class="mb mb2" id="b2"></span><span class="mb mb3" id="b3"></span><span class="mb mb1" id="b1"></span></div>
+    </div>
+    <div class="score-item"><span class="label">第 局</span><span class="value" id="inning">1</span></div>
+    <div id="streakBadge">🔥 <span id="streak">0</span></div>
+  </div>
+
+  <!-- 第一人稱球場 -->
+  <div id="scene">
+    <div class="infield"></div>
+    <div class="baseline l"></div><div class="baseline r"></div>
+    <div class="mound"></div>
+    <div class="player" id="pitcher">
+      <div class="cap"></div><div class="head"></div><div class="torso"></div>
+      <div class="leg lp"></div><div class="leg rp"></div><div class="arm"></div>
+    </div>
+    <div id="batFP"></div>
+    <div id="fieldMsg"></div>
+  </div>
+
+  <!-- 題目提示 -->
+  <div id="prompt">
+    <div id="qHint">準備開始！</div>
+    <div id="qStage"></div>
+  </div>
+
+  <!-- 好球帶答題區 -->
+  <div id="zone">
+    <div id="zoneHint">⚾ 好 球 帶 · 選出答案揮棒 ⚾</div>
+    <div id="options"></div>
+    <div id="zoneBat"></div>
+  </div>
+
+  <!-- 全畫面球層（飛球不被裁切） -->
+  <div id="ballLayer">
+    <div id="ball">⚾</div>
+    <div id="impact"><span class="star">💥</span></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 開始 / 主題 / 難度 / 結束（內容由 JS 動態產生）-->
+  <div id="overlay"></div>
+
+</div>
+
+<script>
+/* ============================================================
+   棒球英文小聯盟 — 第一人稱打擊版
+============================================================ */
+
+// ---------- 題庫 ----------
+const CAT = {
+  animal:[
+    {w:"cat",e:"🐱"},{w:"dog",e:"🐶"},{w:"fish",e:"🐟"},{w:"bird",e:"🐦"},{w:"duck",e:"🦆"},
+    {w:"frog",e:"🐸"},{w:"bee",e:"🐝"},{w:"ant",e:"🐜"},{w:"owl",e:"🦉"},{w:"pig",e:"🐷"},
+    {w:"cow",e:"🐮"},{w:"fox",e:"🦊"},{w:"hen",e:"🐔"},{w:"bat",e:"🦇"},{w:"goat",e:"🐐"},
+    {w:"deer",e:"🦌"},{w:"crab",e:"🦀"},{w:"lion",e:"🦁"},{w:"bear",e:"🐻"},{w:"snake",e:"🐍"},
+    {w:"mouse",e:"🐭"},{w:"horse",e:"🐴"},{w:"sheep",e:"🐑"},{w:"panda",e:"🐼"},{w:"tiger",e:"🐯"},
+    {w:"koala",e:"🐨"},{w:"zebra",e:"🦓"},{w:"whale",e:"🐳"},{w:"shark",e:"🦈"},{w:"snail",e:"🐌"},
+    {w:"rabbit",e:"🐰"},{w:"monkey",e:"🐵"},{w:"turtle",e:"🐢"},{w:"penguin",e:"🐧"},{w:"elephant",e:"🐘"},
+    {w:"butterfly",e:"🦋"},
+  ],
+  food:[
+    {w:"egg",e:"🥚"},{w:"cake",e:"🍰"},{w:"milk",e:"🥛"},{w:"bread",e:"🍞"},{w:"corn",e:"🌽"},
+    {w:"rice",e:"🍚"},{w:"pear",e:"🍐"},{w:"apple",e:"🍎"},{w:"candy",e:"🍬"},{w:"lemon",e:"🍋"},
+    {w:"peach",e:"🍑"},{w:"grape",e:"🍇"},{w:"pizza",e:"🍕"},{w:"honey",e:"🍯"},{w:"banana",e:"🍌"},
+    {w:"orange",e:"🍊"},{w:"carrot",e:"🥕"},{w:"cookie",e:"🍪"},
+  ],
+  nature:[
+    {w:"sun",e:"☀️"},{w:"star",e:"⭐"},{w:"moon",e:"🌙"},{w:"rain",e:"🌧️"},{w:"leaf",e:"🍃"},
+    {w:"fire",e:"🔥"},{w:"tree",e:"🌳"},{w:"water",e:"💧"},{w:"cloud",e:"☁️"},{w:"flower",e:"🌸"},
+    {w:"rainbow",e:"🌈"},
+  ],
+  thing:[
+    {w:"ball",e:"⚾"},{w:"cup",e:"🥤"},{w:"hat",e:"🎩"},{w:"bus",e:"🚌"},{w:"car",e:"🚗"},
+    {w:"key",e:"🔑"},{w:"box",e:"📦"},{w:"gift",e:"🎁"},{w:"ring",e:"💍"},{w:"shoe",e:"👟"},
+    {w:"sock",e:"🧦"},{w:"bell",e:"🔔"},{w:"drum",e:"🥁"},{w:"book",e:"📖"},{w:"kite",e:"🪁"},
+    {w:"clock",e:"⏰"},{w:"boat",e:"⛵"},{w:"ship",e:"🚢"},{w:"train",e:"🚂"},{w:"plane",e:"✈️"},
+    {w:"truck",e:"🚚"},{w:"crown",e:"👑"},{w:"shirt",e:"👕"},{w:"robot",e:"🤖"},{w:"house",e:"🏠"},
+    {w:"rocket",e:"🚀"},{w:"guitar",e:"🎸"},{w:"pencil",e:"✏️"},{w:"balloon",e:"🎈"},{w:"umbrella",e:"☂️"},
+  ],
+  body:[
+    {w:"eye",e:"👁️"},{w:"ear",e:"👂"},{w:"hand",e:"✋"},{w:"foot",e:"🦶"},{w:"nose",e:"👃"},
+  ],
+};
+// 攤平成帶類別標籤的單字庫
+const WORDS = Object.keys(CAT).reduce((a,c)=> a.concat(CAT[c].map(x=>({w:x.w,e:x.e,c}))), []);
+const SENTENCES = [
+  {s:"I hit the ball with my bat.",   e:"⚾", d:"我用球棒打到球。"},
+  {s:"The tiger is big and strong.",  e:"🐯", d:"老虎又大又強壯。"},
+  {s:"The bird can fly in the sky.",  e:"🐦", d:"小鳥可以在天空飛。"},
+  {s:"My dog likes to run fast.",     e:"🐶", d:"我的狗喜歡跑很快。"},
+  {s:"I can see a big red apple.",    e:"🍎", d:"我看見一顆又大又紅的蘋果。"},
+  {s:"The frog jumps into the water.",e:"🐸", d:"青蛙跳進水裡。"},
+  {s:"We play baseball after school.",e:"⚾", d:"放學後我們打棒球。"},
+  {s:"The mouse eats the cake.",      e:"🐭", d:"老鼠吃蛋糕。"},
+  {s:"The monkey eats a banana.",     e:"🐵", d:"猴子吃香蕉。"},
+  {s:"The cow gives us milk.",        e:"🐮", d:"牛給我們牛奶。"},
+  {s:"The car goes very fast.",       e:"🚗", d:"車子跑得很快。"},
+  {s:"I fly my kite in the wind.",    e:"🪁", d:"我在風中放風箏。"},
+  {s:"The fish swims in the sea.",    e:"🐟", d:"魚在海裡游泳。"},
+  {s:"The bee likes the flower.",     e:"🐝", d:"蜜蜂喜歡花。"},
+  {s:"The boat is on the water.",     e:"⛵", d:"小船在水上。"},
+  {s:"The moon is out at night.",     e:"🌙", d:"月亮在夜晚出來。"},
+  {s:"The rabbit hops in the grass.", e:"🐰", d:"兔子在草地上跳。"},
+  {s:"I read a book before bed.",     e:"📖", d:"我睡前讀一本書。"},
+  {s:"We eat cake on my birthday.",   e:"🎂", d:"生日時我們吃蛋糕。"},
+  {s:"I wear my shoes to school.",    e:"👟", d:"我穿鞋子去上學。"},
+];
+const CLOZE = [
+  {s:"The ___ can fly high.",         w:"bird", opts:["bird","fish","dog"],   e:"🐦", d:"___ 可以飛很高。"},
+  {s:"I drink ___ every day.",        w:"milk", opts:["milk","bread","hat"],  e:"🥛", d:"我每天喝 ___。"},
+  {s:"We hit the ball with a ___.",   w:"bat",  opts:["bat","cup","star"],    e:"⚾", d:"我們用 ___ 打球。"},
+  {s:"A ___ has four legs.",          w:"cat",  opts:["cat","bird","fish"],   e:"🐱", d:"___ 有四隻腳。"},
+  {s:"The ___ is the king of animals.",w:"lion",opts:["lion","mouse","duck"], e:"🦁", d:"___ 是萬獸之王。"},
+  {s:"The fish lives in the ___.",    w:"water",opts:["water","tree","house"],e:"💧", d:"魚住在 ___ 裡。"},
+  {s:"I read a good ___.",            w:"book", opts:["book","ball","cake"],  e:"📖", d:"我讀了一本好 ___。"},
+  {s:"The ___ runs very fast.",       w:"horse",opts:["horse","snake","bear"],e:"🐴", d:"___ 跑得很快。"},
+  {s:"The cow gives us ___.",         w:"milk", opts:["milk","fire","key"],   e:"🥛", d:"牛給我們 ___。"},
+  {s:"A bee makes ___.",              w:"honey",opts:["honey","milk","rice"], e:"🍯", d:"蜜蜂會製造 ___。"},
+  {s:"The ___ shines at night.",      w:"moon", opts:["moon","sun","sea"],    e:"🌙", d:"___ 在夜晚發光。"},
+  {s:"A ___ sails on the sea.",       w:"boat", opts:["boat","car","train"],  e:"⛵", d:"___ 在海上航行。"},
+  {s:"A monkey likes to eat a ___.",  w:"banana",opts:["banana","carrot","cake"],e:"🍌",d:"猴子喜歡吃 ___。"},
+  {s:"We see a ___ after the rain.",  w:"rainbow",opts:["rainbow","cloud","star"],e:"🌈",d:"雨後我們看到 ___。"},
+  {s:"A ___ barks at night.",         w:"dog",  opts:["dog","fish","bee"],    e:"🐶", d:"___ 在晚上叫。"},
+  {s:"Grass is ___.",                 w:"green",opts:["green","red","blue"],  e:"🌿", d:"草是___色的。"},
+  {s:"A banana is ___.",              w:"yellow",opts:["yellow","purple","black"],e:"🍌",d:"香蕉是___色的。"},
+  {s:"The sky is ___.",               w:"blue", opts:["blue","green","pink"], e:"🔵", d:"天空是___色的。"},
+  {s:"I have ___ eyes.",              w:"two",  opts:["two","five","ten"],    e:"👀", d:"我有 ___ 隻眼睛。"},
+  {s:"A cat has ___ legs.",           w:"four", opts:["four","two","six"],    e:"🐱", d:"貓有 ___ 隻腳。"},
+];
+
+// ---------- 難度 ----------
+const LEVELS = {
+  easy:  {label:"簡單", types:["pic2word","sound2pic","pic2word"], maxLen:4, opts:3, pitch:1500, innings:2},
+  normal:{label:"普通", types:["pic2word","sound2pic","sentence","spell"], maxLen:5, opts:4, pitch:1100, innings:3},
+  hard:  {label:"挑戰", types:["sound2pic","sentence","sentence","spell","cloze","cloze"], maxLen:9, opts:4, pitch:820, innings:3},
+};
+let LV = LEVELS.normal;
+
+// ---------- 主題 ----------
+const THEMES = {
+  all:    {key:"all",    label:"綜合", emoji:"🌈", cats:null,        note:"全部＋句子克漏字"},
+  animal: {key:"animal", label:"動物", emoji:"🐾", cats:["animal"],  note:"cat, lion, penguin…"},
+  food:   {key:"food",   label:"食物", emoji:"🍎", cats:["food"],    note:"apple, cake, banana…"},
+  nature: {key:"nature", label:"自然", emoji:"🌦️", cats:["nature"],  note:"sun, moon, rainbow…"},
+  thing:  {key:"thing",  label:"物品", emoji:"🚗", cats:["thing"],   note:"car, book, rocket…"},
+  body:   {key:"body",   label:"身體", emoji:"👀", cats:["body"],    note:"eye, ear, hand…"},
+};
+let THEME = THEMES.all;
+const inTheme = x => !THEME.cats || THEME.cats.includes(x.c);
+const wordPool  = ()=> WORDS.filter(x=> x.w.length<=LV.maxLen && inTheme(x));
+const spellPool = ()=> wordPool().filter(x=> x.w.length>=3 && x.w.length<=Math.min(LV.maxLen,6));
+// 主題模式只用可依主題篩選的字彙題型；綜合則依難度含句子/克漏字
+function activeTypes(){
+  if(THEME.cats){ return LV===LEVELS.easy ? ["pic2word","sound2pic","pic2word"] : ["pic2word","sound2pic","spell"]; }
+  return LV.types;
+}
+
+// ---------- 狀態 ----------
+let runs=0, hits=0, inning=1, streak=0;
+let bases=[false,false,false];
+let batter=0;
+const HITS_PER_INNING=6;
+let busy=false, answered=false;
+const $ = id => document.getElementById(id);
+
+// ---------- 音效 ----------
+let actx;
+function beep(freq,dur=0.12,type="sine",vol=0.2){
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),g=actx.createGain(); o.type=type; o.frequency.value=freq;
+    o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(vol,actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.start(); o.stop(actx.currentTime+dur);
+  }catch(e){}
+}
+function noiseBurst(dur=0.06,hp=2200,vol=0.6){
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const n=Math.floor(actx.sampleRate*dur),buf=actx.createBuffer(1,n,actx.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2);
+    const s=actx.createBufferSource(); s.buffer=buf; const f=actx.createBiquadFilter(); f.type="highpass"; f.frequency.value=hp;
+    const g=actx.createGain(); g.gain.value=vol; s.connect(f); f.connect(g); g.connect(actx.destination); s.start();
+  }catch(e){}
+}
+function whoosh(){
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const n=Math.floor(actx.sampleRate*0.16),buf=actx.createBuffer(1,n,actx.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/n);
+    const s=actx.createBufferSource(); s.buffer=buf; const bp=actx.createBiquadFilter(); bp.type="bandpass"; bp.Q.value=1.1;
+    bp.frequency.setValueAtTime(450,actx.currentTime); bp.frequency.exponentialRampToValueAtTime(2800,actx.currentTime+0.16);
+    const g=actx.createGain(); g.gain.value=0.28; s.connect(bp); bp.connect(g); g.connect(actx.destination); s.start();
+  }catch(e){}
+}
+const sHit  =()=>{ whoosh(); setTimeout(()=>{noiseBurst(0.06,2200,0.6); beep(300,0.05,"square",0.3); beep(1500,0.06,"triangle",0.2);},105); };
+const sPitch=()=>{ beep(880,0.16,"sine",0.1); setTimeout(()=>beep(660,0.12,"sine",0.09),110); };
+const sScore=()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.15,"triangle"),i*110));};
+const sMiss =()=>{ beep(200,0.18,"sawtooth",0.15); };
+
+// ---------- 發音（跨瀏覽器穩健版）----------
+let ttsVoice=null, ttsReady=false;
+function loadTtsVoice(){
+  try{ const vs=speechSynthesis.getVoices(); if(!vs.length) return;
+    const pref=["Samantha","Google US English","Microsoft Zira","Microsoft Aria","Microsoft Jenny",
+                "Karen","Moira","Alex","Aaron","Fred"];
+    for(const name of pref){ const v=vs.find(x=>x.name.indexOf(name)>=0 && /^en/i.test(x.lang)); if(v){ ttsVoice=v; ttsReady=true; return; } }
+    ttsVoice = vs.find(v=>/^en[-_]US/i.test(v.lang)) || vs.find(v=>/^en/i.test(v.lang)) || null;
+    ttsReady=true;
+  }catch(e){}
+}
+if('speechSynthesis' in window){ loadTtsVoice(); try{ speechSynthesis.addEventListener('voiceschanged',loadTtsVoice); }catch(e){} }
+function say(text){
+  if(!('speechSynthesis' in window)) return;
+  try{
+    if(!ttsReady) loadTtsVoice();
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang="en-US"; u.rate=0.8; u.pitch=1.1; u.volume=1;
+    if(ttsVoice) u.voice=ttsVoice;     // 明確指定英文語音，避免只給 lang 時靜音
+    speechSynthesis.speak(u);
+    if(speechSynthesis.paused) speechSynthesis.resume();   // Chrome 卡 paused 的保險
+  }catch(e){}
+}
+
+// ---------- 工具 ----------
+const rand=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function pickN(arr,n,ex){return shuffle(arr.filter(x=>x!==ex)).slice(0,n);}
+
+// ---------- 畫面 ----------
+function renderBases(){ $("b1").classList.toggle("on",bases[0]); $("b2").classList.toggle("on",bases[1]); $("b3").classList.toggle("on",bases[2]); }
+function updateScore(){ $("runs").textContent=runs; $("hits").textContent=hits; $("inning").textContent=inning;
+  const sb=$("streakBadge"); if(streak>=2){sb.style.display="inline-block"; $("streak").textContent=streak;} else sb.style.display="none"; }
+function fieldMessage(t){ const m=$("fieldMsg"); m.textContent=t; m.classList.remove("show"); void m.offsetWidth; m.classList.add("show"); }
+function toast(t){ const el=$("toast"); el.innerHTML=t; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),1400); }
+
+// 元素中心點（相對 #app）
+function appPos(el){ const a=$("app").getBoundingClientRect(), r=el.getBoundingClientRect();
+  return {x:r.left-a.left+r.width/2, y:r.top-a.top+r.height/2, h:a.height}; }
+
+// 第一人稱投球：球從投手（遠、小）一路飛進好球帶上方等你揮棒
+function pitch(cb){
+  sPitch();
+  const pit=$("pitcher"); pit.classList.remove("throw"); void pit.offsetWidth; pit.classList.add("throw");
+  const b=$("ball"), t=LV.pitch; b.classList.remove("wait");
+  const s=appPos($("pitcher"));
+  b.style.transition="none"; b.style.left=s.x+"px"; b.style.top=s.y+"px"; b.style.opacity="1";
+  b.style.transform="translate(-50%,-50%) scale(.25) rotate(0deg)";
+  void b.offsetWidth;
+  const e=appPos($("zoneHint"));
+  b.style.transition=`left ${t}ms cubic-bezier(.5,0,.85,.55), top ${t}ms cubic-bezier(.5,0,.85,.55), transform ${t}ms cubic-bezier(.5,0,.85,.55)`;
+  b.style.left=e.x+"px"; b.style.top=e.y+"px"; b.style.transform="translate(-50%,-50%) scale(1.05) rotate(220deg)";
+  setTimeout(()=>{ cb&&cb(); }, Math.round(t*0.72));
+  setTimeout(()=>{ b.classList.add("wait"); }, t);   // 停在好球帶上方脈動，等你揮棒
+}
+
+// 揮棒命中：球俯衝到命中面板 → 紅中金光＋衝擊星芒＋球棒橫掃 → 轟向外野
+function hitSequence(btn){
+  const b=$("ball"); b.classList.remove("wait");
+  const p = btn ? appPos(btn) : appPos($("options"));
+  b.style.transition="left .12s ease-in, top .12s ease-in, transform .12s ease-in";
+  b.style.left=p.x+"px"; b.style.top=p.y+"px"; b.style.transform="translate(-50%,-50%) scale(1.28) rotate(300deg)";
+  setTimeout(()=>{
+    sHit();                                   // 清脆擊球聲（接觸瞬間）
+    if(btn) btn.classList.add("hit");         // 命中面板紅中金光
+    const im=$("impact"); im.style.left=p.x+"px"; im.style.top=p.y+"px";
+    im.classList.remove("go"); void im.offsetWidth; im.classList.add("go");           // 衝擊星芒
+    const zb=$("zoneBat"); zb.classList.remove("swing"); void zb.offsetWidth; zb.classList.add("swing"); // 球棒橫掃
+    const bt=$("batFP");  bt.classList.remove("swing"); void bt.offsetWidth; bt.classList.add("swing");  // 前景球棒
+    const dir=(Math.floor(Math.random()*3)-1);   // 轟向外野
+    b.style.transition="left .55s ease-out, top .55s ease-out, transform .55s ease-out, opacity .55s";
+    b.style.left=(p.x+dir*130)+"px"; b.style.top=(p.h*0.12)+"px";
+    b.style.transform="translate(-50%,-50%) scale(.18) rotate(620deg)"; b.style.opacity="0";
+  },120);
+}
+
+// ---------- 安打推進 ----------
+function advanceHit(){
+  // 音效、球棒、飛球都在 hitSequence 處理；這裡只算分數與壘包
+  let scored=0;
+  if(bases[2]){scored++; bases[2]=false;}
+  bases[2]=bases[1]; bases[1]=bases[0]; bases[0]=true; hits++;
+  if(scored>0){ runs+=scored; sScore(); fieldMessage("+"+scored+" 分!"); } else fieldMessage("安打!");
+  streak++;
+  if(streak>0 && streak%3===0){
+    let clear=(bases[0]?1:0)+(bases[1]?1:0)+(bases[2]?1:0);
+    if(clear>0){ runs+=clear; bases=[false,false,false]; sScore();
+      setTimeout(()=>fieldMessage("🏟️ 全壘打!"),400);
+      setTimeout(()=>toast("🔥 連續 "+streak+" 支安打<br>全壘打清空壘包！"),600); }
+  }
+  renderBases(); updateScore();
+}
+function strike(){ sMiss(); streak=0; updateScore(); }
+
+// ---------- 出題 ----------
+function nextTurn(){
+  busy=true; batter++;
+  if(batter>HITS_PER_INNING){ inning++; batter=1; bases=[false,false,false]; renderBases(); fieldMessage("第 "+inning+" 局"); }
+  updateScore();
+  if(inning>LV.innings){ return endGame(); }
+  pitch(()=>{ busy=false; buildQuestion(); });
+}
+function buildQuestion(){
+  answered=false;
+  $("options").innerHTML=""; $("qStage").innerHTML="";
+  const type=rand(activeTypes());
+  if(type==="pic2word") qPic2Word();
+  else if(type==="sound2pic") qSound2Pic();
+  else if(type==="sentence") qSentence();
+  else if(type==="cloze") qCloze();
+  else qSpell();
+  ["qStage","options"].forEach(id=>{ const el=$(id); el.classList.remove("deliver"); void el.offsetWidth; el.classList.add("deliver"); });
+}
+
+function optCount(){ return LV.opts; }
+
+function qPic2Word(){
+  $("qHint").textContent="這是什麼？選出正確的英文 🔤";
+  const pool=wordPool(), ans=rand(pool);
+  $("qStage").innerHTML=`<div class="bigEmoji" style="cursor:pointer" onclick="say('${ans.w}')">${ans.e}</div>
+    <div class="tapHint" onclick="say('${ans.w}')">🔊 點圖聽發音</div>`;
+  shuffle([ans,...pickN(pool,optCount()-1,ans)]).forEach(o=>{
+    const b=document.createElement("div"); b.className="opt"; b.textContent=o.w;
+    b.onclick=()=>{ if(busy)return; say(o.w); handleAnswer(b,o.w===ans.w); };
+    $("options").appendChild(b);
+  });
+  say(ans.w);
+}
+function qSound2Pic(){
+  $("qHint").textContent="仔細聽，點出正確的圖 👂";
+  const pool=wordPool(), ans=rand(pool);
+  $("qStage").innerHTML=`<div class="bigWord" onclick="say('${ans.w}')"><span class="speaker">🔊</span>再聽一次</div>`;
+  shuffle([ans,...pickN(pool,optCount()-1,ans)]).forEach(o=>{
+    const b=document.createElement("div"); b.className="opt emoji"; b.textContent=o.e;
+    b.onclick=()=>{ if(busy)return; handleAnswer(b,o.w===ans.w,()=>say(ans.w)); };
+    $("options").appendChild(b);
+  });
+  setTimeout(()=>say(ans.w),400);
+}
+function qSentence(){
+  $("qHint").textContent="讀句子，選出對的圖 📖";
+  const ans=rand(SENTENCES);
+  $("qStage").innerHTML=`<div class="sentence" onclick="say(this.dataset.s)" data-s="${ans.s}">${ans.s}
+    <span class="speaker" style="vertical-align:middle">🔊</span></div>
+    <div style="font-size:12px;color:#8a9aa8">${ans.d}</div>`;
+  shuffle([ans,...pickN(SENTENCES,3,ans)]).forEach(o=>{
+    const b=document.createElement("div"); b.className="opt emoji"; b.textContent=o.e;
+    b.onclick=()=>{ if(busy)return; handleAnswer(b,o.s===ans.s,()=>say(ans.s)); };
+    $("options").appendChild(b);
+  });
+  say(ans.s);
+}
+function qCloze(){
+  $("qHint").textContent="哪個字放進空格才對？ 🧩";
+  const ans=rand(CLOZE);
+  const shown=ans.s.replace("___",'<span class="blank">?</span>');
+  $("qStage").innerHTML=`<div class="sentence" onclick="say(this.dataset.s)" data-s="${ans.s.replace('___','blank')}">${shown}
+    <span class="speaker" style="vertical-align:middle">🔊</span></div>
+    <div style="font-size:12px;color:#8a9aa8;margin-top:2px">${ans.e} ${ans.d}</div>`;
+  const full=ans.s.replace("___",ans.w);
+  shuffle(ans.opts).forEach(w=>{
+    const b=document.createElement("div"); b.className="opt"; b.textContent=w;
+    b.onclick=()=>{ if(busy)return; say(w); handleAnswer(b,w===ans.w,()=>say(full)); };
+    $("options").appendChild(b);
+  });
+  say("Listen. "+ans.s.replace("___","blank"));
+}
+function qSpell(){
+  $("qHint").textContent="看圖，把字母排出來 🔡";
+  const ans=rand(spellPool()), target=ans.w.split(""); let filled=[];
+  $("qStage").innerHTML=`<div class="bigEmoji" style="font-size:48px;cursor:pointer" onclick="say('${ans.w}')">${ans.e}</div>
+    <div class="tapHint" onclick="say('${ans.w}')">🔊 點圖聽發音</div><div id="spellSlots"></div>`;
+  const tray=document.createElement("div"); tray.id="letterTray"; $("options").innerHTML=""; $("options").appendChild(tray);
+  function drawSlots(){ const sc=$("spellSlots"); sc.innerHTML="";
+    target.forEach((_,i)=>{ const s=document.createElement("div"); s.className="slot"+(filled[i]?" filled":""); s.textContent=filled[i]||""; sc.appendChild(s); }); }
+  const extra=shuffle("abcdefghijklmnopqrstuvw".split("").filter(c=>!ans.w.includes(c))).slice(0,2);
+  const letters=shuffle([...target,...extra]); drawSlots();
+  letters.forEach(ch=>{
+    const l=document.createElement("div"); l.className="letter"; l.textContent=ch;
+    l.onclick=()=>{ if(busy||filled.length>=target.length)return; say(ch); filled.push(ch); l.classList.add("used"); drawSlots();
+      if(filled.length===target.length){ const ok=filled.join("")===ans.w;
+        setTimeout(()=>{ if(ok){ say(ans.w); afterCorrect(); }
+          else{ strike(); toast("再試一次！正解是 <b>"+ans.w+"</b>"); say(ans.w); filled=[]; drawSlots();
+            tray.querySelectorAll(".letter").forEach(x=>x.classList.remove("used")); } },250); } };
+    tray.appendChild(l);
+  });
+  say(ans.w);
+}
+
+// ---------- 答題 ----------
+function handleAnswer(btn,correct,replay){
+  if(answered)return;
+  if(correct){ answered=true; btn.classList.add("correct"); replay&&replay(); afterCorrect(btn); }
+  else{ btn.classList.add("wrong"); strike(); toast("再想想看 🤔"); }
+}
+function afterCorrect(btn){ answered=false; busy=true; hitSequence(btn||null); advanceHit(); setTimeout(nextTurn,1400); }
+
+// ---------- 開始畫面：先選主題 → 再選難度 ----------
+function showThemeScreen(){
+  const ov=$("overlay"); ov.classList.remove("hidden");
+  const t=THEMES;
+  ov.innerHTML=`<h1>⚾ 棒球英文<br>小聯盟</h1>
+    <p>投手會把題目投給你！選出正確答案就<b>揮棒安打</b> 🏏 跑回本壘得分 🏆</p>
+    <h2>① 選一個主題關卡</h2>
+    <div class="themeGrid" id="themeGrid">
+      <button class="themeBtn all" data-th="all"><span class="em">${t.all.emoji}</span>
+        <span class="lb">綜合關</span><span class="n">全部單字＋句子＋克漏字</span></button>
+      ${["animal","food","nature","thing","body"].map(k=>`
+        <button class="themeBtn" data-th="${k}"><span class="em">${t[k].emoji}</span>
+          <span class="lb">${t[k].label}</span><span class="n">${t[k].note}</span></button>`).join("")}
+    </div>`;
+  document.querySelectorAll(".themeBtn").forEach(b=> b.onclick=()=>selectTheme(b.dataset.th));
+}
+function selectTheme(key){ THEME=THEMES[key]||THEMES.all; showLevelScreen(); }
+function showLevelScreen(){
+  const ov=$("overlay"); ov.classList.remove("hidden");
+  const themed = !!THEME.cats;
+  ov.innerHTML=`<h1>${THEME.emoji} ${THEME.label}關</h1>
+    <h2>② 選難度開始比賽</h2>
+    <div class="levels" id="levelBox">
+      <button class="lvBtn easy"   data-lv="easy">🟢 簡單<span class="d">看圖·聽音，短單字</span></button>
+      <button class="lvBtn normal" data-lv="normal">🟡 普通<span class="d">${themed?"加拼字":"加句子·拼字"}</span></button>
+      <button class="lvBtn hard"   data-lv="hard">🔴 挑戰<span class="d">${themed?"難字·快投球":"克漏字·長句·快投球"}</span></button>
+    </div>
+    <div class="backLink" id="backTheme">← 換主題</div>`;
+  document.querySelectorAll(".lvBtn").forEach(b=> b.onclick=()=>selectLevel(b.dataset.lv));
+  $("backTheme").onclick=showThemeScreen;
+}
+function selectLevel(key){ LV=LEVELS[key]||LEVELS.normal; startGame(); }
+function startGame(){
+  runs=0;hits=0;inning=1;streak=0;batter=0;bases=[false,false,false]; renderBases(); updateScore();
+  $("overlay").classList.add("hidden");
+  try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  try{ speechSynthesis.resume(); loadTtsVoice(); }catch(e){}   // 在使用者點擊手勢中暖機解鎖語音
+  say("Play ball!"); nextTurn();
+}
+function endGame(){
+  const ov=$("overlay"); ov.classList.remove("hidden");
+  const grade = runs>=6?"⭐⭐⭐ 全壘打王!":runs>=3?"⭐⭐ 好棒!":"⭐ 完成比賽!";
+  ov.innerHTML=`<h1>🏆 比賽結束</h1>
+    <p>${THEME.emoji} ${THEME.label}關 · ${LV.label}<br>
+      <b style="font-size:34px;color:var(--gold)">${runs}</b> 分　共打出 ${hits} 支安打<br><br>${grade}</p>
+    <button class="btn green" id="againBtn">🔄 再玩一次（同關卡）</button>
+    <div class="backLink" id="changeStage">↩ 換主題 / 換難度</div>`;
+  sScore();
+  $("againBtn").onclick=startGame;
+  $("changeStage").onclick=showThemeScreen;
+}
+showThemeScreen();
+</script>
+</body>
+</html>
